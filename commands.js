@@ -7,6 +7,9 @@ const reader = {
     int16(data) {
         return data.readInt16BE(0);
     },
+    uint16(data) {
+        return data.readUInt16BE(0);
+    },
     int24(data) {
         // prepend empty byte to get a 32 bit value
         data = Buffer.concat([Buffer.from([0]), data]);
@@ -315,25 +318,25 @@ const commands = [
             unit: 'h'
         }, {
             length: 2,
-            reader: reader.int16,
+            reader: reader.uint16,
             name: 'frostProtection',
             label: 'frost protection',
             unit: 'h'
         }, {
             length: 2,
-            reader: reader.int16,
+            reader: reader.uint16,
             name: 'preHeating',
             label: 'preheating',
             unit: 'h'
         }, {
             length: 2,
-            reader: reader.int16,
+            reader: reader.uint16,
             name: 'bypassOpen',
             label: 'bypass open',
             unit: 'h'
         }, {
             length: 2,
-            reader: reader.int16,
+            reader: reader.uint16,
             name: 'filter',
             label: 'filter',
             unit: 'h'
