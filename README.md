@@ -22,7 +22,6 @@ This work based on the protocol description at http://www.see-solutions.de/sonst
 | Category         | Status                                                                                                                    |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | Version          | [![npm version](https://badge.fury.io/js/comfoair.svg)](https://badge.fury.io/js/comfoair)                                |
-| Dependencies     | [![Dependency Status](https://david-dm.org/coolchip/node-comfoair.svg)](https://david-dm.org/coolchip/node-comfoair)      |
 | License          | [![npm](https://img.shields.io/npm/l/comfoair.svg)](https://www.npmjs.com/package/comfoair)                               |
 
 ## Install
@@ -33,9 +32,11 @@ Simply
 npm install comfoair
 ```
 
+Node.js 20 or newer is required. The only dependency is [serialport](https://github.com/serialport/node-serialport). It brings prebuilt binaries for Linux (x64, ARMv6, ARMv7, ARM64), macOS and Windows, so there is no compiler needed on these platforms.
+
 ## How to use
 
-Connect your unit via serial bus and configure the port in your code. The comfoair library using [serialport](https://github.com/node-serialport/node-serialport), so you can use every port (and syntax), that serialport is supporting. The speed (baud) should always be 9600, this is also default.
+Connect your unit via serial bus and configure the port in your code. The comfoair library using [serialport](https://github.com/serialport/node-serialport), so you can use every port (and syntax), that serialport is supporting. The speed (baud) should always be 9600, this is also default.
 If your ventilation device - like mine - is too far away from your controling system and you have lan/wlan access, you can pipe your serial port through ethernet with ser2net and socat. Look at this nice description for example: https://www.acmesystems.it/socat.
 The comfoair lib can either be uses as stream or simply by calling the given functions.
 
@@ -419,7 +420,7 @@ Response
         },
         "currentLevel": {
             "value": 1,
-            "label": "Current ventilation level",
+            "label": "Current ventilation level"
         },
         "supplyFanRunning": {
             "value": true,
@@ -432,7 +433,7 @@ Response
         },
         "supplyHigh": {
             "value": 70,
-            "label": "Exhaust fan level high",
+            "label": "Supply fan level high",
             "unit": "%"
         }
     }
@@ -557,7 +558,7 @@ Response
 {  
    "description":"Operating faults",
    "currentErrorA":{  
-      "value":0,
+      "value":"A0",
       "label":"current error A"
    },
    "currentErrorE":{  
@@ -565,7 +566,7 @@ Response
       "label":"current error E"
    },
    "lastErrorA":{  
-      "value":0,
+      "value":"A0",
       "label":"last error A"
    },
    "lastErrorE":{  
@@ -573,7 +574,7 @@ Response
       "label":"last error E"
    },
    "penultimateErrorA":{  
-      "value":0,
+      "value":"A0",
       "label":"penultimate error A"
    },
    "penultimateErrorE":{  
@@ -581,7 +582,7 @@ Response
       "label":"penultimate error E"
    },
    "antepenultimateErrorA":{  
-      "value":0,
+      "value":"A0",
       "label":"antepenultimate error A"
    },
    "antepenultimateErrorE":{  
@@ -628,17 +629,16 @@ Response
 }
 ```
 
-All error fields are returned as the raw, unsigned byte sent by the device. Each byte is a bitmask (according to the
-protocol description), `0` means "no error":
+Each error byte sent by the device is a bitmask (according to the protocol description):
 
-| Field                         | Bit 0 (0x01) | ... | Bit 6 (0x40) | Bit 7 (0x80) |
-|:------------------------------|:-------------|:----|:-------------|:-------------|
-| `*ErrorA`                     | A1           | ... | A7           | A8           |
-| `*ErrorAHigh`                 | A9           | ... | A15          | A0           |
-| `*ErrorE`                     | E1           | ... | E7           | E8           |
-| `*ErrorEA`                    | EA1          | ... | EA7          | EA8          |
+| Field         | Returned as                | Bit 0 (0x01) | ... | Bit 6 (0x40) | Bit 7 (0x80) |
+|:--------------|:---------------------------|:-------------|:----|:-------------|:-------------|
+| `*ErrorA`     | text, `"A0"` for no error  | A1           | ... | A7           | A8           |
+| `*ErrorAHigh` | number, `0` for no error   | A9           | ... | A15          | A0           |
+| `*ErrorE`     | number, `0` for no error   | E1           | ... | E7           | E8           |
+| `*ErrorEA`    | number, `0` for no error   | EA1          | ... | EA7          | EA8          |
 
-Example: `currentErrorA = 16` (0x10) means error A5, `currentErrorAHigh = 128` (0x80) means error A0.
+Example: `currentErrorA = "A5"` means error A5, `currentErrorAHigh = 128` (0x80) means the real error A0. If there is more than one error A, the one with the highest number is returned.
 
 #### setLevel
 
@@ -668,7 +668,7 @@ Set the comfort Temperature.
 
 | Parameter   | Type   | Description                           |
 |:------------|:-------|:--------------------------------------|
-| temperature | number | Temperature to be held by the device  |
+| temperature | number | Temperature to be held by the device, 10 to 30 °C |
 
 ```javascript
 setComfortTemperature(20, callback);
@@ -684,7 +684,7 @@ Response
 
 #### setVentilationLevel
 
-Set the rotaition speed of the different ventilation levels for supply and exhaust fan.
+Set the rotation speed (0 to 100 %) of the different ventilation levels for supply and exhaust fan. All parameters are required.
 
 | Parameter     | Type   | Description                         |
 |:--------------|:-------|:------------------------------------|
@@ -718,7 +718,7 @@ Reset faults/settings/filter timer or run self test.
 | resetFaults     | boolean | Clear all faults  |
 | resetSettings   | boolean | Reset settings    |
 | runSelfTest     | boolean | Run self test     |
-| resetFilterTime | boolean | Rest filter timer |
+| resetFilterTimer | boolean | Reset filter timer |
 
 ```javascript
 reset(false, false, false, true, callback);
@@ -761,6 +761,29 @@ This is my guess how it translates:
 - `supply` = supply 
 - `exhaust` = extract
 - `outgoing` = exhaust / outgoing
+
+#### listPorts
+
+List the serial ports of your machine. This is a static function and returns a promise.
+
+```javascript
+Comfoair.listPorts().then((ports) => console.log(ports.map(({ path }) => path)));
+```
+
+## Test it with your device
+
+This reads all values of your device once. With `--write` the current settings are written back in addition.
+
+```bash
+node tools/checkDevice.js /dev/ttyUSB0
+```
+
+## Migration to 2.x.x
+
+Functions, parameters and responses are the same. See [CHANGELOG](CHANGELOG.md) for corrected values. You need Node.js 20 and have to pass valid parameters:
+
+- `setComfortTemperature` rejects temperatures below 10 °C and above 30 °C. In 1.x a temperature passed as text was set 20 degrees too low or to -20 °C. If you worked around this by sending `"39.00"` for 19 °C, send `19` now.
+- `setVentilationLevel` needs all of its parameters. In 1.x a missing one was set to 0 %.
 
 ## Migration to 1.x.x
 
