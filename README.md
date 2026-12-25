@@ -2,13 +2,9 @@
 
 ### Reads and controls ventilation devices like Zehnder ComfoAir 350 with **Node.js**
 
+**Comfoair is an open source Node.js implementation of the communication protocol developed and used by Zehnder. You can use this library to control your personal ventilation system.**
 
-
-
-
-**Comfoair is an Open Source Node.js implementaion of the communication protocoll done and used by Zehnder. You can use this libary to control your personal ventialtion system.**
-
-This work based on the protocol description at http://www.see-solutions.de/sonstiges/Protokollbeschreibung_ComfoAir.pdf, the very usefull [openHAB binding 'ComfoAir'](https://www.openhab.org/addons/bindings/comfoair/#comfoair-binding), the fantastic [FHEM module 'ComfoAir'](https://wiki.fhem.de/wiki/ComfoAir) and a little bit research of my own. Hope you will like it.
+This work is based on the [protocol description](http://www.see-solutions.de/sonstiges/Protokollbeschreibung_ComfoAir.pdf) (German), the very useful [openHAB binding 'ComfoAir'](https://www.openhab.org/addons/bindings/comfoair/#comfoair-binding), the fantastic [FHEM module 'ComfoAir'](https://wiki.fhem.de/wiki/ComfoAir) and a little bit of research of my own. I hope you will like it.
 
 ### Supports the following systems (afaik)
 
@@ -19,10 +15,11 @@ This work based on the protocol description at http://www.see-solutions.de/sonst
 
 ## Status
 
-| Category         | Status                                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Version          | [![npm version](https://badge.fury.io/js/comfoair.svg)](https://badge.fury.io/js/comfoair)                                |
-| License          | [![npm](https://img.shields.io/npm/l/comfoair.svg)](https://www.npmjs.com/package/comfoair)                               |
+| Category | Status |
+| -------- | ------ |
+| Version  | [![npm version](https://badge.fury.io/js/comfoair.svg)](https://www.npmjs.com/package/comfoair) |
+| License  | [![npm](https://img.shields.io/npm/l/comfoair.svg)](LICENSE) |
+| Tests    | [![test](https://github.com/coolchip/node-comfoair/actions/workflows/test.yml/badge.svg)](https://github.com/coolchip/node-comfoair/actions/workflows/test.yml) |
 
 ## Install
 
@@ -36,19 +33,21 @@ Node.js 20 or newer is required. The only dependency is [serialport](https://git
 
 ## How to use
 
-Connect your unit via serial bus and configure the port in your code. The comfoair library using [serialport](https://github.com/serialport/node-serialport), so you can use every port (and syntax), that serialport is supporting. The speed (baud) should always be 9600, this is also default.
-If your ventilation device - like mine - is too far away from your controling system and you have lan/wlan access, you can pipe your serial port through ethernet with ser2net and socat. Look at this nice description for example: https://www.acmesystems.it/socat.
-The comfoair lib can either be uses as stream or simply by calling the given functions.
+Connect your unit via the serial bus and configure the port in your code. The comfoair library uses [serialport](https://github.com/serialport/node-serialport), so you can use every port (and syntax) that serialport supports. The speed (baud) should always be 9600, which is also the default.
+
+If your ventilation device - like mine - is too far away from your controlling system and you have LAN/WLAN access, you can pipe your serial port through Ethernet with ser2net and socat. See this [nice description](https://www.acmesystems.it/socat), for example.
+
+The comfoair library can be used either as a stream or simply by calling the given functions.
 
 ## Examples
 
-Depends on how you like it
+Choose the style you like.
 
 ### By function call
 
-Create an object and call one of the functions, given from the [API](#API).
+Create an object and call one of the functions listed in the [API](#api).
 
-To get your firmware version and device name:
+To get the current temperatures:
 
 ```javascript
 const Comfoair = require('comfoair');
@@ -72,8 +71,8 @@ ventilation.on('open', () => {
     ventilation.getTemperatures((err, resp) => {
         if (err) console.log(err.message);
         else console.log(resp);
-	
-	    ventilation.close();
+
+        ventilation.close();
     });
 });
 ```
@@ -110,7 +109,7 @@ ventilation.on('open', () => {
 
 ### As streaming object
 
-Also you can use it as a duplex stream.
+You can also use it as a duplex stream.
 
 ```javascript
 const ComfoairStream = require('comfoair').ComfoairStream;
@@ -151,9 +150,13 @@ ventilationStream.on('open', () => {
 
 ## API
 
+Every function takes a callback `(err, response)` as its last parameter. Without a callback the response is emitted as `data` event and an error as `error` event.
+
+If a response was damaged during transmission, even after asking for it a second time, `valid` is `false` and `error` contains the reason.
+
 #### getBootloaderVersion
 
-Request bootloader version and device type. No parameter required.
+Request the bootloader version and device name. No parameters required.
 
 ```javascript
 getBootloaderVersion(callback);
@@ -189,7 +192,7 @@ Response
 
 #### getFirmwareVersion
 
-Request firmware version and device type. No parameter required.
+Request the firmware version and device name. No parameters required.
 
 ```javascript
 getFirmwareVersion(callback);
@@ -225,7 +228,7 @@ Response
 
 #### getFanState
 
-Request state of the supply and the exhaust fan. No parameter required.
+Request the state of the supply and exhaust fans. No parameters required.
 
 ```javascript
 getFanState(callback);
@@ -265,7 +268,7 @@ Response
 
 #### getFlapState
 
-Request state of the bypass and preheater. No parameter required.
+Request the state of the bypass and preheater. No parameters required.
 
 ```javascript
 getFlapState(callback);
@@ -302,9 +305,49 @@ Response
 }
 ```
 
+#### getBypassControllerState
+
+Request the state of the bypass controller. No parameters required.
+
+```javascript
+getBypassControllerState(callback);
+```
+
+Response
+
+```json
+{
+    "type": "RES",
+    "valid": true,
+    "payload": {
+        "description": "Bypass controller state",
+        "ignore": {
+            "value": 0,
+            "label": "ignore"
+        },
+        "bypassCoefficient": {
+            "value": 5,
+            "label": "Bypass coefficient"
+        },
+        "bypassLevel": {
+            "value": 0,
+            "label": "Bypass level"
+        },
+        "bypassAdjustment": {
+            "value": 5,
+            "label": "Bypass adjustment"
+        },
+        "summerMode": {
+            "value": "No (winter)",
+            "label": "Summer mode"
+        }
+    }
+}
+```
+
 #### getOperatingHours
 
-Request operating hours of the different modes. No parameter required.
+Request the operating hours of the different modes. No parameters required.
 
 ```javascript
 getOperatingHours(callback);
@@ -364,7 +407,7 @@ Response
 
 #### getVentilationLevel
 
-Request ventilation levels. No parameter required.
+Request the ventilation levels. No parameters required.
 
 ```javascript
 getVentilationLevel(callback);
@@ -442,7 +485,7 @@ Response
 
 #### getTemperatures
 
-Request current temperatures. No parameter required.
+Request the current temperatures. No parameters required.
 
 ```javascript
 getTemperatures(callback);
@@ -482,7 +525,15 @@ Response
             "unit": "°C"
         },
         "sensorConnected": {
-            "value": [],
+            "value": {
+                "outside air": true,
+                "supply air": true,
+                "outgoning air": true,
+                "exhaust air": true,
+                "ground heat exchanger": false,
+                "preheater": false,
+                "cooker hood": false
+            },
             "label": "sensor connected"
         },
         "groundHeatExchanger": {
@@ -506,7 +557,7 @@ Response
 
 #### getTemperatureStates
 
-Request temperature states. No parameter required.
+Request the temperature states. No parameters required.
 
 ```javascript
 getTemperatureStates(callback);
@@ -546,7 +597,7 @@ Response
 
 #### getFaults
 
-Request operation faults. No parameter required.
+Request the operating faults. No parameters required.
 
 ```javascript
 getFaults(callback);
@@ -555,77 +606,80 @@ getFaults(callback);
 Response
 
 ```json
-{  
-   "description":"Operating faults",
-   "currentErrorA":{  
-      "value":"A0",
-      "label":"current error A"
-   },
-   "currentErrorE":{  
-      "value":0,
-      "label":"current error E"
-   },
-   "lastErrorA":{  
-      "value":"A0",
-      "label":"last error A"
-   },
-   "lastErrorE":{  
-      "value":0,
-      "label":"last error E"
-   },
-   "penultimateErrorA":{  
-      "value":"A0",
-      "label":"penultimate error A"
-   },
-   "penultimateErrorE":{  
-      "value":0,
-      "label":"penultimate error E"
-   },
-   "antepenultimateErrorA":{  
-      "value":"A0",
-      "label":"antepenultimate error A"
-   },
-   "antepenultimateErrorE":{  
-      "value":0,
-      "label":"antepenultimate error E"
-   },
-   "replaceFilter":{  
-      "value":true,
-      "label":"replace filter"
-   },
-   "currentErrorEA":{  
-      "value":0,
-      "label":"current error EA"
-   },
-   "lastErrorEA":{  
-      "value":0,
-      "label":"last error EA"
-   },
-   "penultimateErrorEA":{  
-      "value":0,
-      "label":"penultimate error EA"
-   },
-   "antepenultimateErrorEA":{  
-      "value":0,
-      "label":"antepenultimate error EA"
-   },
-   "currentErrorAHigh":{  
-      "value":0,
-      "label":"current error A high"
-   },
-   "lastErrorAHigh":{  
-      "value":0,
-      "label":"last error A high"
-   },
-   "penultimateErrorAHigh":{  
-      "value":0,
-      "label":"penultimate error A high"
-   },
-   "antepenultimateErrorAHigh":{  
-      "value":0,
-      "label":"antepenultimate error A high"
-   },
-   "type":"RES"
+{
+    "type": "RES",
+    "valid": true,
+    "payload": {
+        "description": "Operating faults",
+        "currentErrorA": {
+            "value": "A0",
+            "label": "current error A"
+        },
+        "currentErrorE": {
+            "value": 0,
+            "label": "current error E"
+        },
+        "lastErrorA": {
+            "value": "A0",
+            "label": "last error A"
+        },
+        "lastErrorE": {
+            "value": 0,
+            "label": "last error E"
+        },
+        "penultimateErrorA": {
+            "value": "A0",
+            "label": "penultimate error A"
+        },
+        "penultimateErrorE": {
+            "value": 0,
+            "label": "penultimate error E"
+        },
+        "antepenultimateErrorA": {
+            "value": "A0",
+            "label": "antepenultimate error A"
+        },
+        "antepenultimateErrorE": {
+            "value": 0,
+            "label": "antepenultimate error E"
+        },
+        "replaceFilter": {
+            "value": true,
+            "label": "replace filter"
+        },
+        "currentErrorEA": {
+            "value": 0,
+            "label": "current error EA"
+        },
+        "lastErrorEA": {
+            "value": 0,
+            "label": "last error EA"
+        },
+        "penultimateErrorEA": {
+            "value": 0,
+            "label": "penultimate error EA"
+        },
+        "antepenultimateErrorEA": {
+            "value": 0,
+            "label": "antepenultimate error EA"
+        },
+        "currentErrorAHigh": {
+            "value": 0,
+            "label": "current error A high"
+        },
+        "lastErrorAHigh": {
+            "value": 0,
+            "label": "last error A high"
+        },
+        "penultimateErrorAHigh": {
+            "value": 0,
+            "label": "penultimate error A high"
+        },
+        "antepenultimateErrorAHigh": {
+            "value": 0,
+            "label": "antepenultimate error A high"
+        }
+    }
 }
 ```
 
@@ -648,7 +702,7 @@ Set the ventilation level.
 |:----------|:--------------|:----------------------------------------------------|
 | level     | string/number | 'away', 'low', 'middle', 'high', 0, 1, 2, 3, 'auto' |
 
-Where 'away' is the same as 0, 'low' is the same as 1 and so on. The numbers 0 to 3 can also be passed als string. The setting 'auto' seems to be for the external Panel for the ventilation system and isn't testet.
+'away' is the same as 0, 'low' is the same as 1 and so on. The numbers 0 to 3 can also be passed as strings. The setting 'auto' seems to be for the external panel of the ventilation system and isn't tested.
 
 ```javascript
 setLevel('high', callback);
@@ -658,16 +712,17 @@ Response
 
 ```json
 {
-    "type": "ACK"
+    "type": "ACK",
+    "valid": true
 }
 ```
 
 #### setComfortTemperature
 
-Set the comfort Temperature.
+Set the comfort temperature.
 
-| Parameter   | Type   | Description                           |
-|:------------|:-------|:--------------------------------------|
+| Parameter   | Type   | Description                                       |
+|:------------|:-------|:--------------------------------------------------|
 | temperature | number | Temperature to be held by the device, 10 to 30 °C |
 
 ```javascript
@@ -678,13 +733,14 @@ Response
 
 ```json
 {
-    "type": "ACK"
+    "type": "ACK",
+    "valid": true
 }
 ```
 
 #### setVentilationLevel
 
-Set the rotation speed (0 to 100 %) of the different ventilation levels for supply and exhaust fan. All parameters are required.
+Set the rotation speed (0 to 100 %) of the different ventilation levels for the supply and exhaust fans. All parameters are required.
 
 | Parameter     | Type   | Description                         |
 |:--------------|:-------|:------------------------------------|
@@ -705,20 +761,21 @@ Response
 
 ```json
 {
-    "type": "ACK"
+    "type": "ACK",
+    "valid": true
 }
 ```
 
 #### reset
 
-Reset faults/settings/filter timer or run self test.
+Reset faults, settings or the filter timer, or run a self test. Omitted parameters are treated as `false`.
 
-| Parameter       | Type    | Description       |
-|:----------------|:--------|:------------------|
-| resetFaults     | boolean | Clear all faults  |
-| resetSettings   | boolean | Reset settings    |
-| runSelfTest     | boolean | Run self test     |
-| resetFilterTimer | boolean | Reset filter timer |
+| Parameter        | Type    | Description            |
+|:-----------------|:--------|:-----------------------|
+| resetFaults      | boolean | Clear all faults       |
+| resetSettings    | boolean | Reset the settings     |
+| runSelfTest      | boolean | Run a self test        |
+| resetFilterTimer | boolean | Reset the filter timer |
 
 ```javascript
 reset(false, false, false, true, callback);
@@ -728,16 +785,16 @@ Response
 
 ```json
 {
-    "type": "ACK"
+    "type": "ACK",
+    "valid": true
 }
 ```
 
 #### runCommand
 
-It is also possible to pass the commands as strings. For this you can use this function.
+It is also possible to pass the name of the command as a string and its parameters as an object.
 
 ```javascript
-
 const commandName = 'setLevel';
 const params = { level: 'away' };
 
@@ -747,47 +804,58 @@ runCommand(commandName, params, (err, response) => {
 });
 ```
 
-### Additional info from [VincentSC](https://github.com/VincentSC)
-Zehnder talks about intake, exhaust, supply and extract. Or extract, supply, incoming and outgoing.
-
-This library uses supply, exhaust, outgoing and outside.
-
-![intake-exhaust-supply-extract](https://github.com/coolchip/node-red-contrib-comfoair/blob/master/image1.png)
-
-![image](https://github.com/coolchip/node-red-contrib-comfoair/blob/master/image2.png)
-
-This is my guess how it translates:
-- `outside` = intake / incoming
-- `supply` = supply 
-- `exhaust` = extract
-- `outgoing` = exhaust / outgoing
-
 #### listPorts
 
-List the serial ports of your machine. This is a static function and returns a promise.
+List the serial ports of your machine. This is a static function, takes no callback and returns a promise.
 
 ```javascript
 Comfoair.listPorts().then((ports) => console.log(ports.map(({ path }) => path)));
 ```
 
+#### getAvailableCommands
+
+Get a list of all commands with their names, labels, arguments and response fields. This is a static function and returns the list directly.
+
+```javascript
+console.log(Comfoair.getAvailableCommands());
+```
+
+### Additional info from [VincentSC](https://github.com/VincentSC)
+Zehnder talks about intake, exhaust, supply and extract, or extract, supply, incoming and outgoing.
+
+This library uses supply, exhaust, outgoing and outside.
+
+![intake-exhaust-supply-extract](https://github.com/coolchip/node-red-contrib-comfoair/blob/master/image1.png?raw=true)
+
+![image](https://github.com/coolchip/node-red-contrib-comfoair/blob/master/image2.png?raw=true)
+
+This is my guess how it translates:
+- `outside` = intake / incoming
+- `supply` = supply
+- `exhaust` = extract
+- `outgoing` = exhaust / outgoing
+
 ## Test it with your device
 
-This reads all values of your device once. With `--write` the current settings are written back in addition.
+The check is not part of the npm package, so clone this repository first. It reads all values of your device once. With `--write` it also writes the current settings back, unchanged.
 
 ```bash
+git clone https://github.com/coolchip/node-comfoair.git
+cd node-comfoair
+npm install
 node tools/checkDevice.js /dev/ttyUSB0
 ```
 
 ## Migration to 2.x.x
 
-Functions, parameters and responses are the same. See [CHANGELOG](CHANGELOG.md) for corrected values. You need Node.js 20 and have to pass valid parameters:
+The functions, their parameters and the format of the responses are the same, but some values are corrected, see the [CHANGELOG](https://github.com/coolchip/node-comfoair/blob/master/CHANGELOG.md). You need Node.js 20 or newer and have to pass valid parameters:
 
 - `setComfortTemperature` rejects temperatures below 10 °C and above 30 °C. In 1.x a temperature passed as text was set 20 degrees too low or to -20 °C. If you worked around this by sending `"39.00"` for 19 °C, send `19` now.
 - `setVentilationLevel` needs all of its parameters. In 1.x a missing one was set to 0 %.
 
 ## Migration to 1.x.x
 
-There are only tiny API changes. The main difference is in using this module in streaming Mode. In Version 0.x.x you can simply use the same Module for function calls and streaming. Starting with 1.0.0 you have to choose the streaming module explicit.
+There are only tiny API changes. The main difference is in using this module in streaming mode. In version 0.x.x you could simply use the same module for function calls and streaming. Starting with 1.0.0 you have to choose the streaming module explicitly.
 
 0.x.x
 ```javascript
