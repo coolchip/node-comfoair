@@ -7,6 +7,9 @@ const reader = {
     int16(data) {
         return data.readInt16BE(0);
     },
+    uint16(data) {
+        return data.readUInt16BE(0);
+    },
     int24(data) {
         // prepend empty byte to get a 32 bit value
         data = Buffer.concat([Buffer.from([0]), data]);
@@ -57,25 +60,23 @@ const reader = {
         if (mode === 1) return 'summer';
         return mode;
     },
+    // The fault bytes of the 0x00 0xDA response are bitmasks (see protocol description):
+    //   error A:      0x01 = A1 ... 0x80 = A8
+    //   error A high: 0x01 = A9 ... 0x40 = A15, 0x80 = A0
+    //   error E:      0x01 = E1 ... 0x80 = E8
+    //   error EA:     0x01 = EA1 ... 0x80 = EA8
+    // 0x00 means "no error". The bytes are returned unsigned and undecoded.
     errorA(data) {
-        const getBit = function (value) {
-            let count = 0;
-            while (value > 1) {
-                count++;
-                value /= 2;
-            }
-            return count;
-        };
-        return `A${getBit(data.readInt8(0))}`;
+        return data.readUInt8(0);
     },
     errorE(data) {
-        return data.readInt8(0);
+        return data.readUInt8(0);
     },
     errorEA(data) {
-        return data.readInt8(0);
+        return data.readUInt8(0);
     },
     errorAhigh(data) {
-        return data.readInt8(0);
+        return data.readUInt8(0);
     },
     filterState(data) {
         return Boolean(data.readInt8(0));
@@ -317,25 +318,25 @@ const commands = [
             unit: 'h'
         }, {
             length: 2,
-            reader: reader.int16,
+            reader: reader.uint16,
             name: 'frostProtection',
             label: 'frost protection',
             unit: 'h'
         }, {
             length: 2,
-            reader: reader.int16,
+            reader: reader.uint16,
             name: 'preHeating',
             label: 'preheating',
             unit: 'h'
         }, {
             length: 2,
-            reader: reader.int16,
+            reader: reader.uint16,
             name: 'bypassOpen',
             label: 'bypass open',
             unit: 'h'
         }, {
             length: 2,
-            reader: reader.int16,
+            reader: reader.uint16,
             name: 'filter',
             label: 'filter',
             unit: 'h'

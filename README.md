@@ -557,7 +557,7 @@ Response
 {  
    "description":"Operating faults",
    "currentErrorA":{  
-      "value":"A0",
+      "value":0,
       "label":"current error A"
    },
    "currentErrorE":{  
@@ -565,7 +565,7 @@ Response
       "label":"current error E"
    },
    "lastErrorA":{  
-      "value":"A0",
+      "value":0,
       "label":"last error A"
    },
    "lastErrorE":{  
@@ -573,7 +573,7 @@ Response
       "label":"last error E"
    },
    "penultimateErrorA":{  
-      "value":"A0",
+      "value":0,
       "label":"penultimate error A"
    },
    "penultimateErrorE":{  
@@ -581,7 +581,7 @@ Response
       "label":"penultimate error E"
    },
    "antepenultimateErrorA":{  
-      "value":"A0",
+      "value":0,
       "label":"antepenultimate error A"
    },
    "antepenultimateErrorE":{  
@@ -627,6 +627,18 @@ Response
    "type":"RES"
 }
 ```
+
+All error fields are returned as the raw, unsigned byte sent by the device. Each byte is a bitmask (according to the
+protocol description), `0` means "no error":
+
+| Field                         | Bit 0 (0x01) | ... | Bit 6 (0x40) | Bit 7 (0x80) |
+|:------------------------------|:-------------|:----|:-------------|:-------------|
+| `*ErrorA`                     | A1           | ... | A7           | A8           |
+| `*ErrorAHigh`                 | A9           | ... | A15          | A0           |
+| `*ErrorE`                     | E1           | ... | E7           | E8           |
+| `*ErrorEA`                    | EA1          | ... | EA7          | EA8          |
+
+Example: `currentErrorA = 16` (0x10) means error A5, `currentErrorAHigh = 128` (0x80) means error A0.
 
 #### setLevel
 
