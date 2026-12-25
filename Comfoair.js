@@ -96,6 +96,19 @@ class Comfoair extends EventEmitter {
         }, cb);
     }
 
+    // the parameters are too many for a list, so pass an object like the one of runCommand()
+    setDelays(delays, cb) {
+        return this._enqueue('setDelays', delays, cb);
+    }
+
+    setHeaterSettings(settings, cb) {
+        return this._enqueue('setHeaterSettings', settings, cb);
+    }
+
+    setRs232Mode(mode, cb) {
+        return this._enqueue('setRs232Mode', { mode }, cb);
+    }
+
     reset(resetFaults, resetSettings, runSelfTest, resetFilterTimer, cb) {
         return this._enqueue('reset', {
             resetFaults,
@@ -206,7 +219,7 @@ class Comfoair extends EventEmitter {
 }
 
 // add a function for each reading command, e.g. getTemperatures(cb)
-commands.list().filter((command) => command.response).forEach(({ name }) => {
+commands.list().filter((command) => command.arg.length === 0).forEach(({ name }) => {
     Object.defineProperty(Comfoair.prototype, name, {
         value(cb) {
             return this._enqueue(name, {}, cb);

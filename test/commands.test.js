@@ -8,7 +8,7 @@ const hex = (name, params) => encode(name, params).toString('hex');
 
 describe('encode', () => {
     it('builds every reading command', () => {
-        const commands = Object.fromEntries(list().filter(({ response }) => response).map(({ name }) => [name, hex(name, {})]));
+        const commands = Object.fromEntries(list().filter(({ arg }) => arg.length === 0).map(({ name }) => [name, hex(name, {})]));
         assert.deepEqual(commands, {
             getBootloaderVersion: '07f000670014070f',
             getFirmwareVersion: '07f000690016070f',
@@ -19,7 +19,14 @@ describe('encode', () => {
             getVentilationLevel: '07f000cd007a070f',
             getTemperatures: '07f000d1007e070f',
             getTemperatureStates: '07f0000f00bc070f',
-            getFaults: '07f000d90086070f'
+            getFaults: '07f000d90086070f',
+            getConnectorBoardVersion: '07f000a1004e070f',
+            getInputs: '07f0000300b0070f',
+            getSensorData: '07f000970044070f',
+            getDelays: '07f000c90076070f',
+            getStatus: '07f000d50082070f',
+            getPreheaterState: '07f000e1008e070f',
+            getHeaterSettings: '07f000eb0098070f'
         });
         assert.equal(hex('getFaults', undefined), commands.getFaults);
     });
@@ -76,5 +83,42 @@ describe('encode', () => {
         assert.deepEqual(data({ resetFaults: true }), [1, 0, 0, 0]);
         assert.deepEqual(data({ resetFilterTimer: 'true', resetSettings: 'false' }), [0, 0, 0, 1]);
         assert.throws(() => encode('reset', { resetSettings: 'no' }), /invalid value for resetSettings/);
+    });
+
+    const data = (name, params) => [...encode(name, params)].slice(5, -3);
+
+    it('setDelays', () => {
+        const params = {
+            bathroomSwitchOnDelay: 1, bathroomSwitchOffDelay: 30, l1OffDelay: 2, boostVentilation: '31',
+            filterInterval: 26, rfHighTimeShort: 10, rfHighTimeLong: 32, cookerHoodOffDelay: 255
+        };
+        assert.deepEqual(data('setDelays', params), [1, 30, 2, 31, 26, 10, 32, 255]);
+        Object.keys(params).forEach((name) => {
+            [undefined, -1, 256, 1.5, 'x'].forEach((value) => {
+                assert.throws(() => encode('setDelays', { ...params, [name]: value }), new RegExp(name));
+            });
+        });
+    });
+
+    it('setHeaterSettings', () => {
+        const params = {
+            groundHeatExchangerLow: 8, groundHeatExchangerHigh: 23, groundHeatExchangerSpeedUp: 0,
+            cookerHoodSpeedUp: 10, heaterTemperature: 18
+        };
+        assert.deepEqual(data('setHeaterSettings', params), [8, 23, 0, 10, 18]);
+        Object.keys(params).forEach((name) => {
+            [undefined, -1, 101].forEach((value) => {
+                assert.throws(() => encode('setHeaterSettings', { ...params, [name]: value }), new RegExp(name));
+            });
+        });
+        assert.throws(() => encode('setHeaterSettings', { ...params, heaterTemperature: 18.5 }), /integer/);
+    });
+
+    it('setRs232Mode', () => {
+        const modes = { end: 0, pcOnly: 1, pcMaster: 3, pcLog: 4, 0: 0, 1: 1, 3: 3, 4: 4 };
+        Object.entries(modes).forEach(([mode, value]) => assert.deepEqual(data('setRs232Mode', { mode }), [value]));
+        assert.deepEqual(data('setRs232Mode', { mode: 3 }), [3]);
+        ['foo', 2, '', 'toString'].forEach((mode) => assert.throws(() => encode('setRs232Mode', { mode }), /unknown mode/));
+        assert.throws(() => encode('setRs232Mode', {}), /mode not set/);
     });
 });

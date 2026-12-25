@@ -293,17 +293,17 @@ Response
         },
         "bypassMotorCurrent": {
             "value": 0,
-            "label": "Bypass Motor Current",
-            "unit": "A"
+            "label": "Bypass Motor Current"
         },
         "preheatMotorCurrent": {
             "value": 0,
-            "label": "Preheat Motor Current",
-            "unit": "A"
+            "label": "Preheat Motor Current"
         }
     }
 }
 ```
+
+The motor currents are raw values of the analog-to-digital converter.
 
 #### getBypassControllerState
 
@@ -697,6 +697,426 @@ Each error byte sent by the device is a bitmask (according to the protocol descr
 
 Example: `currentErrorA = "A5"` means error A5, `currentErrorAHigh = 128` (0x80) means the real error A0. If there is more than one error A, the one with the highest number is returned.
 
+#### getStatus
+
+Request the equipment of the device. No parameters required.
+
+```javascript
+getStatus(callback);
+```
+
+Response
+
+```json
+{
+    "type": "RES",
+    "valid": true,
+    "payload": {
+        "description": "Status",
+        "preheaterPresent": {
+            "value": false,
+            "label": "preheater present"
+        },
+        "bypassPresent": {
+            "value": true,
+            "label": "bypass present"
+        },
+        "type": {
+            "value": "left",
+            "label": "type"
+        },
+        "size": {
+            "value": "small",
+            "label": "size"
+        },
+        "options": {
+            "value": {
+                "fireplace": false,
+                "cooker hood": false,
+                "heater": false,
+                "heater PWM mode": false
+            },
+            "label": "options"
+        },
+        "ignore": {
+            "value": 0,
+            "label": "ignore"
+        },
+        "activeMenus": {
+            "value": {
+                "P10": false,
+                "P11": false,
+                "P12": false,
+                "P13": false,
+                "P14": false,
+                "P15": false,
+                "P16": false,
+                "P17": false,
+                "P18": false,
+                "P19": false,
+                "P90": false,
+                "P91": false,
+                "P92": false,
+                "P93": false,
+                "P94": false,
+                "P95": false,
+                "P96": false
+            },
+            "label": "active menus"
+        },
+        "enthalpy": {
+            "value": "absent",
+            "label": "enthalpy sensor"
+        },
+        "groundHeatExchanger": {
+            "value": "absent",
+            "label": "ground heat exchanger"
+        }
+    }
+}
+```
+
+`type` is `left` or `right`, `size` is `large` or `small`. `enthalpy` is `absent`, `present` or `without sensor`, `groundHeatExchanger` is `absent`, `controlled` or `uncontrolled`. `activeMenus` shows which of the menus P10 to P19 and P90 to P96 of the operating unit are active.
+
+#### getDelays
+
+Request the delays and the filter interval. No parameters required.
+
+```javascript
+getDelays(callback);
+```
+
+Response
+
+```json
+{
+    "type": "RES",
+    "valid": true,
+    "payload": {
+        "description": "Delays",
+        "bathroomSwitchOnDelay": {
+            "value": 0,
+            "label": "bathroom switch on delay",
+            "unit": "min"
+        },
+        "bathroomSwitchOffDelay": {
+            "value": 30,
+            "label": "bathroom switch off delay",
+            "unit": "min"
+        },
+        "l1OffDelay": {
+            "value": 0,
+            "label": "L1 off delay",
+            "unit": "min"
+        },
+        "boostVentilation": {
+            "value": 30,
+            "label": "boost ventilation",
+            "unit": "min"
+        },
+        "filterInterval": {
+            "value": 26,
+            "label": "filter interval",
+            "unit": "weeks"
+        },
+        "rfHighTimeShort": {
+            "value": 10,
+            "label": "RF high time short",
+            "unit": "min"
+        },
+        "rfHighTimeLong": {
+            "value": 30,
+            "label": "RF high time long",
+            "unit": "min"
+        },
+        "cookerHoodOffDelay": {
+            "value": 0,
+            "label": "cooker hood off delay",
+            "unit": "min"
+        }
+    }
+}
+```
+
+#### getPreheaterState
+
+Request the state of the preheater and the frost protection. No parameters required.
+
+```javascript
+getPreheaterState(callback);
+```
+
+Response
+
+```json
+{
+    "type": "RES",
+    "valid": true,
+    "payload": {
+        "description": "Preheater state",
+        "preheat": {
+            "value": "Unknown",
+            "label": "Preheat"
+        },
+        "frostProtection": {
+            "value": false,
+            "label": "frost protection is active"
+        },
+        "preheating": {
+            "value": false,
+            "label": "preheating is active"
+        },
+        "frostMinutes": {
+            "value": 0,
+            "label": "frost minutes",
+            "unit": "min"
+        },
+        "frostSafety": {
+            "value": 3,
+            "label": "frost safety"
+        }
+    }
+}
+```
+
+`frostSafety` is `extra safe`, `safe` or a number, if its meaning is unknown.
+
+#### getInputs
+
+Request the state of the level switch and the switching inputs. No parameters required.
+
+```javascript
+getInputs(callback);
+```
+
+Response
+
+```json
+{
+    "type": "RES",
+    "valid": true,
+    "payload": {
+        "description": "Inputs",
+        "levelSwitch": {
+            "value": {
+                "L1": false,
+                "L2": false
+            },
+            "label": "level switch"
+        },
+        "switches": {
+            "value": {
+                "bathroom": false,
+                "cooker hood": false,
+                "external filter": false,
+                "heat recovery": false,
+                "bathroom 2": false
+            },
+            "label": "switches"
+        }
+    }
+}
+```
+
+#### getSensorData
+
+Request the values of the enthalpy sensor and the analog inputs. No parameters required.
+
+```javascript
+getSensorData(callback);
+```
+
+Response
+
+```json
+{
+    "type": "RES",
+    "valid": true,
+    "payload": {
+        "description": "Sensor data",
+        "enthalpyTemperature": {
+            "value": -20,
+            "label": "enthalpy sensor temperature",
+            "unit": "°C"
+        },
+        "enthalpyHumidity": {
+            "value": 0,
+            "label": "enthalpy sensor humidity",
+            "unit": "%"
+        },
+        "analog1": {
+            "value": 0,
+            "label": "analog 1",
+            "unit": "%"
+        },
+        "analog2": {
+            "value": 0,
+            "label": "analog 2",
+            "unit": "%"
+        },
+        "enthalpyCoefficient": {
+            "value": 0,
+            "label": "enthalpy coefficient",
+            "unit": "%"
+        },
+        "enthalpyTimer": {
+            "value": 0,
+            "label": "enthalpy timer",
+            "unit": "min"
+        },
+        "ignore": {
+            "value": 0,
+            "label": "ignore"
+        },
+        "analog1SupplyDesired": {
+            "value": 0,
+            "label": "analog 1 supply desired",
+            "unit": "%"
+        },
+        "analog1ExhaustDesired": {
+            "value": 0,
+            "label": "analog 1 exhaust desired",
+            "unit": "%"
+        },
+        "analog2SupplyDesired": {
+            "value": 0,
+            "label": "analog 2 supply desired",
+            "unit": "%"
+        },
+        "analog2ExhaustDesired": {
+            "value": 0,
+            "label": "analog 2 exhaust desired",
+            "unit": "%"
+        },
+        "analog3": {
+            "value": 0,
+            "label": "analog 3",
+            "unit": "%"
+        },
+        "analog4": {
+            "value": 0,
+            "label": "analog 4",
+            "unit": "%"
+        },
+        "analog3SupplyDesired": {
+            "value": 0,
+            "label": "analog 3 supply desired",
+            "unit": "%"
+        },
+        "analog3ExhaustDesired": {
+            "value": 0,
+            "label": "analog 3 exhaust desired",
+            "unit": "%"
+        },
+        "analog4SupplyDesired": {
+            "value": 0,
+            "label": "analog 4 supply desired",
+            "unit": "%"
+        },
+        "analog4ExhaustDesired": {
+            "value": 0,
+            "label": "analog 4 exhaust desired",
+            "unit": "%"
+        }
+    }
+}
+```
+
+The values are only meaningful if the sensor is present. Without an enthalpy sensor its temperature is -20 °C.
+
+#### getHeaterSettings
+
+Request the settings of the ground heat exchanger, the cooker hood and the heater. No parameters required.
+
+```javascript
+getHeaterSettings(callback);
+```
+
+Response
+
+```json
+{
+    "type": "RES",
+    "valid": true,
+    "payload": {
+        "description": "Heater settings",
+        "groundHeatExchangerLow": {
+            "value": 7,
+            "label": "ground heat exchanger low",
+            "unit": "°C"
+        },
+        "groundHeatExchangerHigh": {
+            "value": 23,
+            "label": "ground heat exchanger high",
+            "unit": "°C"
+        },
+        "groundHeatExchangerSpeedUp": {
+            "value": 0,
+            "label": "ground heat exchanger speed up",
+            "unit": "%"
+        },
+        "cookerHoodSpeedUp": {
+            "value": 10,
+            "label": "cooker hood speed up",
+            "unit": "%"
+        },
+        "heaterPower": {
+            "value": 0,
+            "label": "heater power"
+        },
+        "heaterPowerI": {
+            "value": 0,
+            "label": "heater power I parameter"
+        },
+        "heaterTemperature": {
+            "value": 18,
+            "label": "heater desired temperature",
+            "unit": "°C"
+        }
+    }
+}
+```
+
+#### getConnectorBoardVersion
+
+Request the version of the connector board and of the operating units. No parameters required.
+
+```javascript
+getConnectorBoardVersion(callback);
+```
+
+Response
+
+```json
+{
+    "type": "RES",
+    "valid": true,
+    "payload": {
+        "description": "Connector board version",
+        "major": {
+            "value": 3,
+            "label": "Version Major"
+        },
+        "minor": {
+            "value": 22,
+            "label": "Version Minor"
+        },
+        "deviceName": {
+            "value": "Luxe CA350",
+            "label": "Device name"
+        },
+        "versionCcEase": {
+            "value": "0.0",
+            "label": "Version CC-Ease"
+        },
+        "versionCcLuxe": {
+            "value": "0.0",
+            "label": "Version CC-Luxe"
+        }
+    }
+}
+```
+
 #### setLevel
 
 Set the ventilation level.
@@ -766,6 +1186,104 @@ Response
 {
     "type": "ACK",
     "valid": true
+}
+```
+
+#### setDelays
+
+Set the delays and the filter interval. All parameters are required and have to be integers from 0 to 255. To change only some of them, read the current ones with `getDelays` first.
+
+| Parameter              | Type   | Description                                        |
+|:-----------------------|:-------|:---------------------------------------------------|
+| bathroomSwitchOnDelay  | number | Switch-on delay of the bathroom switch in minutes  |
+| bathroomSwitchOffDelay | number | Switch-off delay of the bathroom switch in minutes |
+| l1OffDelay             | number | Switch-off delay of L1 in minutes                  |
+| boostVentilation       | number | Duration of the boost ventilation in minutes       |
+| filterInterval         | number | Time until the filter has to be replaced in weeks  |
+| rfHighTimeShort        | number | Short time for level high by RF in minutes         |
+| rfHighTimeLong         | number | Long time for level high by RF in minutes          |
+| cookerHoodOffDelay     | number | Switch-off delay of the cooker hood in minutes     |
+
+```javascript
+setDelays({
+    bathroomSwitchOnDelay: 0,
+    bathroomSwitchOffDelay: 30,
+    l1OffDelay: 0,
+    boostVentilation: 30,
+    filterInterval: 26,
+    rfHighTimeShort: 10,
+    rfHighTimeLong: 30,
+    cookerHoodOffDelay: 0
+}, callback);
+```
+
+Response
+
+```json
+{
+    "type": "ACK",
+    "valid": true
+}
+```
+
+#### setHeaterSettings
+
+Set the settings of the ground heat exchanger, the cooker hood and the heater. All parameters are required. To change only some of them, read the current ones with `getHeaterSettings` first.
+
+| Parameter                  | Type   | Description                                                |
+|:---------------------------|:-------|:-----------------------------------------------------------|
+| groundHeatExchangerLow     | number | Lower temperature, integer from 0 to 50 °C                 |
+| groundHeatExchangerHigh    | number | Upper temperature, integer from 0 to 50 °C                 |
+| groundHeatExchangerSpeedUp | number | Speed up by the ground heat exchanger, 0 to 100 %          |
+| cookerHoodSpeedUp          | number | Speed up by the cooker hood, 0 to 100 %                    |
+| heaterTemperature          | number | Desired temperature of the heater, integer from 0 to 50 °C |
+
+```javascript
+setHeaterSettings({
+    groundHeatExchangerLow: 7,
+    groundHeatExchangerHigh: 23,
+    groundHeatExchangerSpeedUp: 0,
+    cookerHoodSpeedUp: 10,
+    heaterTemperature: 18
+}, callback);
+```
+
+Response
+
+```json
+{
+    "type": "ACK",
+    "valid": true
+}
+```
+
+#### setRs232Mode
+
+Set who is connected to the serial interface of the device.
+
+| Parameter | Type          | Description                                                         |
+|:----------|:--------------|:--------------------------------------------------------------------|
+| mode      | string/number | 'end' (0), 'pcOnly' (1), 'pcMaster' (3), 'pcLog' (4)                |
+
+**Be careful:** The operating unit at the wall may not work until you set the mode 'end'. This function is not tested with a real device.
+
+```javascript
+setRs232Mode('pcMaster', callback);
+```
+
+The device answers with the current mode: 'disconnected', 'pcOnly', 'ccEaseOnly', 'pcMaster' or 'pcLog'.
+
+```json
+{
+    "type": "RES",
+    "valid": true,
+    "payload": {
+        "description": "Set RS232 mode",
+        "mode": {
+            "value": "pcMaster",
+            "label": "mode"
+        }
+    }
 }
 ```
 

@@ -38,8 +38,8 @@ const check = async (name, params = {}) => {
 
 const main = async () => {
     const results = {};
-    for (const { name, response } of Comfoair.getAvailableCommands()) {
-        if (response) results[name] = await check(name);
+    for (const { name, arg } of Comfoair.getAvailableCommands()) {
+        if (!arg) results[name] = await check(name);
     }
 
     if (option === '--write') {

@@ -99,6 +99,68 @@ describe('recordings of a real ComfoAir 350', () => {
 });
 
 describe('values', () => {
+    // answers of a real ComfoAir 350
+    const recorded = (hex) => {
+        const [frame] = parse([Buffer.from(hex, 'hex')]);
+        assert.equal(frame.valid, true, frame.error);
+        return values(frame);
+    };
+    const active = (flags) => Object.keys(flags).filter((name) => flags[name]);
+
+    it('reads the status', () => {
+        const status = recorded('07f000d60b000101020000000000000092070f');
+        assert.deepEqual([status.preheaterPresent, status.bypassPresent, status.type, status.size], [false, true, 'left', 'small']);
+        assert.deepEqual([status.enthalpy, status.groundHeatExchanger], ['absent', 'absent']);
+        assert.deepEqual([...active(status.options), ...active(status.activeMenus)], []);
+
+        const other = parseResponse(0xD6, [1, 0, 2, 1, 0x43, 0, 0x81, 0x02, 0x41, 2, 1]);
+        assert.deepEqual([other.type, other.size, other.enthalpy, other.groundHeatExchanger], ['right', 'large', 'without sensor', 'controlled']);
+        assert.deepEqual(active(other.options), ['fireplace', 'cooker hood', 'heater PWM mode']);
+        assert.deepEqual(active(other.activeMenus), ['P10', 'P17', 'P19', 'P90', 'P96']);
+    });
+
+    it('reads the delays', () => {
+        assert.deepEqual(recorded('07f000ca08001e001e1a0a1e00fd070f'), {
+            bathroomSwitchOnDelay: 0, bathroomSwitchOffDelay: 30, l1OffDelay: 0, boostVentilation: 30,
+            filterInterval: 26, rfHighTimeShort: 10, rfHighTimeLong: 30, cookerHoodOffDelay: 0
+        });
+    });
+
+    it('reads the state of the preheater', () => {
+        assert.deepEqual(recorded('07f000e2060200000000039a070f'), {
+            preheat: 'Unknown', frostProtection: false, preheating: false, frostMinutes: 0, frostSafety: 3
+        });
+        assert.deepEqual(parseResponse(0xE2, [1, 1, 1, 1, 2, 4]), {
+            preheat: 'Open', frostProtection: true, preheating: true, frostMinutes: 258, frostSafety: 'safe'
+        });
+    });
+
+    it('reads the inputs', () => {
+        const inputs = parseResponse(0x04, [2, 0x12]);
+        assert.deepEqual([active(inputs.levelSwitch), active(inputs.switches)], [['L2'], ['cooker hood', 'bathroom 2']]);
+    });
+
+    it('reads the sensor data', () => {
+        assert.equal(recorded('07f0009814000000000000000000000000000000000000000059070f').enthalpyTemperature, -20);
+        const sensors = parseResponse(0x98, [82, 45, 3, 4, 5, 240, 0, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+        assert.deepEqual(Object.values(sensors), [21, 45, 3, 4, 5, 2880, 0, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+        assert.deepEqual([sensors.analog2ExhaustDesired, sensors.analog3, sensors.analog4ExhaustDesired], [11, 12, 17]);
+    });
+
+    it('reads the heater settings', () => {
+        assert.deepEqual(recorded('07f000ec08070717000a00001205e0070f'), {
+            groundHeatExchangerLow: 7, groundHeatExchangerHigh: 23, groundHeatExchangerSpeedUp: 0, cookerHoodSpeedUp: 10,
+            heaterPower: 0, heaterPowerI: 0, heaterTemperature: 18
+        });
+    });
+
+    it('reads the version of the connector board', () => {
+        assert.deepEqual(recorded('07f000a20e03164c757865204341333530000050070f'), {
+            major: 3, minor: 22, deviceName: 'Luxe CA350', versionCcEase: '0.0', versionCcLuxe: '0.0'
+        });
+        assert.equal(parseResponse(0xA2, [3, 22, ...Buffer.from('Luxe CA350'), 0x12, 0]).versionCcEase, '1.2');
+    });
+
     it('reads temperatures above 43.5 °C', () => {
         assert.equal(parseResponse(0xD2, [0x80, 0xFF, 0, 0, 0, 0, 0, 0, 0]).comfort, 44);
     });

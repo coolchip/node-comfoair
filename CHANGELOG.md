@@ -1,8 +1,16 @@
 # Changelog
 
-## Unreleased
+## 2.1.0
 
-- `getTemperatures`: added `outgoing air` to `sensorConnected`, the misspelled `outgoning air` is deprecated but still available
+### Added
+
+- reading commands `getStatus`, `getDelays`, `getPreheaterState`, `getInputs`, `getSensorData`, `getHeaterSettings` and `getConnectorBoardVersion`
+- writing commands `setDelays`, `setHeaterSettings` and `setRs232Mode`
+- `getTemperatures`: `outgoing air` in `sensorConnected`, the misspelled `outgoning air` is deprecated but still available
+
+### Fixed
+
+- `getFlapState`: the motor currents are raw values and have no unit, `A` was wrong
 
 ## 2.0.0
 

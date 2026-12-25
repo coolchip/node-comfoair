@@ -50,6 +50,28 @@ describe('Comfoair', () => {
         ]);
     });
 
+    it('passes settings as object', async () => {
+        device.answerWith(ACK);
+        const delays = {
+            bathroomSwitchOnDelay: 1, bathroomSwitchOffDelay: 2, l1OffDelay: 3, boostVentilation: 4,
+            filterInterval: 5, rfHighTimeShort: 6, rfHighTimeLong: 8, cookerHoodOffDelay: 9
+        };
+        assert.equal((await call('setDelays', delays)).type, 'ACK');
+        const settings = {
+            groundHeatExchangerLow: 8, groundHeatExchangerHigh: 23, groundHeatExchangerSpeedUp: 0, cookerHoodSpeedUp: 10, heaterTemperature: 18
+        };
+        assert.equal((await call('setHeaterSettings', settings)).type, 'ACK');
+        await assert.rejects(call('setDelays', {}), /bathroomSwitchOnDelay/);
+        assert.deepEqual(device.received.map((frame) => [...frame].slice(5, -3)), [[1, 2, 3, 4, 5, 6, 8, 9], [8, 23, 0, 10, 18]]);
+    });
+
+    it('returns the response of setRs232Mode', async () => {
+        device.answerWith(ACK, response(0x9C, [3]));
+        const { payload } = await call('setRs232Mode', 'pcMaster');
+        assert.equal(payload.mode.value, 'pcMaster');
+        assert.deepEqual([...device.received[0]].slice(3, 6), [0x9B, 1, 3]);
+    });
+
     it('emits data and errors if there is no callback', async () => {
         device.answerWith(ACK, FAN_STATE);
         const data = once(vent, 'data');

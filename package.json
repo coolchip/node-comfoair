@@ -1,6 +1,6 @@
 {
   "name": "comfoair",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Library to control a Zehnder Comfoair 350 and similar ventilation devices",
   "main": "index.js",
   "scripts": {
