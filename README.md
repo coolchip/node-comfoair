@@ -528,6 +528,7 @@ Response
             "value": {
                 "outside air": true,
                 "supply air": true,
+                "outgoing air": true,
                 "outgoning air": true,
                 "exhaust air": true,
                 "ground heat exchanger": false,
@@ -554,6 +555,8 @@ Response
     }
 }
 ```
+
+`outgoning air` is a misspelled duplicate of `outgoing air`. It is deprecated and only kept for compatibility.
 
 #### getTemperatureStates
 

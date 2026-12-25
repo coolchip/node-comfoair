@@ -65,6 +65,7 @@ describe('recordings of a real ComfoAir 350', () => {
             sensorConnected: {
                 'outside air': true,
                 'supply air': true,
+                'outgoing air': true,
                 'outgoning air': true,
                 'exhaust air': true,
                 'ground heat exchanger': false,

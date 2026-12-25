@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `getTemperatures`: added `outgoing air` to `sensorConnected`, the misspelled `outgoning air` is deprecated but still available
+
 ## 2.0.0
 
 ### Breaking changes

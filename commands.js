@@ -32,6 +32,8 @@ const reader = {
         return {
             'outside air': Boolean(field & 0x01),
             'supply air': Boolean(field & 0x02),
+            'outgoing air': Boolean(field & 0x04),
+            // misspelled, only kept for compatibility
             'outgoning air': Boolean(field & 0x04),
             'exhaust air': Boolean(field & 0x08),
             'ground heat exchanger': Boolean(field & 0x10),
