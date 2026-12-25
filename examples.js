@@ -63,7 +63,6 @@ const byCall = function (level, cb) {
                                             if (err) return handleError(err);
                                             console.log(resp);
                                             vent.getBypassControllerState((err, resp) => {
-                                                vent.close();
                                                 if (err) return handleError(err);
                                                 console.log(resp);
                                                 vent.close(cb);

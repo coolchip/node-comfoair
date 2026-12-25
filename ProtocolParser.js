@@ -1,141 +1,186 @@
 'use strict';
 
-const Transform = require('stream').Transform;
-const bufferReplace = require('buffer-replace');
+const { Transform } = require('stream');
 const commands = require('./commands');
-const sequences = require('./sequences');
+const { ESCAPE, sequences, checksum } = require('./protocol');
 
-// parse a chunk from comfoair
+// longer than any possible frame with 255 doubled data bytes
+const MAX_FRAME_LENGTH = 600;
+
+const INCOMPLETE = Symbol('incomplete');
+
+const invalid = (error) => ({ type: 'RES', valid: false, payload: {}, error });
+
+// Read the two bytes of a special sequence or of a doubled 0x07. Another byte than 0x07 never follows
+// to 0x07, so a zero byte in between is a disturbance and can be skipped.
+const readEscape = (buffer, position) => {
+    const skip = buffer[position + 1] === 0 ? 1 : 0;
+    return { code: buffer[position + 1 + skip], size: 2 + skip };
+};
+
+// Remove one additional zero byte. Returns undefined, if it is not clear which one to remove.
+const removeZero = (data) => {
+    const first = data.indexOf(0);
+    const last = data.lastIndexOf(0);
+    if (first === -1 || data.slice(first, last).some((byte) => byte !== 0)) return undefined;
+    return data.toSpliced(first, 1);
+};
+
+// parse the byte stream coming from comfoair
+//
+// Some serial lines deliver a single additional zero byte from time to time, at any position of a frame.
+// It doesn't change the checksum. The parser skips it, as long as it is clear which byte is the additional one.
 class ProtocolParser extends Transform {
-    constructor(config) {
+    constructor(config = {}) {
         super({
             objectMode: true
         });
-
-        this.config = Object.assign({}, {
-            passAcks: true
-        }, config);
-
+        this.passAcks = config.passAcks !== false;
         this.buffer = Buffer.alloc(0);
     }
 
-    isChecksumValid(data, checksum) {
-        // start value is 173
-        let sum = checksum - 173;
-        for (const b of data) {
-            sum -= b;
-        }
-        // true, if least significant byte is zero
-        return (sum & 0xFF) === 0;
-    }
-
+    // convert the data section of a response to an object
     parseData(data, response) {
-        const commandHandler = commands.byRespose(response);
-        if (commandHandler) {
-            let position = 0;
-            const reducer = (accumulator, currentParam) => {
-                accumulator[currentParam.name] = {
-                    value: currentParam.reader(data.slice(position, position + currentParam.length)),
-                    label: currentParam.label
-                };
-                if (currentParam.unit) accumulator[currentParam.name].unit = currentParam.unit;
-                position += currentParam.length;
-                return accumulator;
+        const command = commands.byResponse(response);
+        if (!command) return {};
+
+        const payload = { description: command.label };
+        let position = 0;
+        for (const { name, label, unit, length, reader } of command.description) {
+            payload[name] = {
+                value: reader(data.subarray(position, position + length)),
+                label
             };
-            const payload = commandHandler.description.reduce(reducer, {
-                description: commandHandler.label
-            });
-            return payload;
+            if (unit) payload[name].unit = unit;
+            position += length;
         }
-        return {};
+        return payload;
     }
 
-    parsePayload(payload) {
-        const response = payload.slice(0, 2);
-        const telegramLength = payload.slice(2, 3);
-        const type = 'RES';
-
-        const invalid = (error) => {
-            return {
-                type,
-                valid: false,
-                payload: {},
-                error
-            };
-        };
-
-        // break if length = 0 ... don't know why this happens. when it happens,
-        // length is in the next byte. But we ignore this.
-        if (telegramLength[0] === 0) {
-            return invalid('Frame length is null');
+    // Read `length` data bytes, checksum and end sequence. Returns the position behind it (end) and
+    // the unescaped data or an error.
+    readBody(buffer, start, length) {
+        const data = [];
+        let position = start;
+        while (data.length < length) {
+            if (position >= buffer.length) return INCOMPLETE;
+            if (buffer[position] !== ESCAPE) {
+                data.push(buffer[position]);
+                position += 1;
+                continue;
+            }
+            const { code, size } = readEscape(buffer, position);
+            if (code === undefined) return INCOMPLETE;
+            // not a doubled 0x07, so the frame is over before all data is read
+            if (code !== ESCAPE) return { error: true, position };
+            data.push(ESCAPE);
+            position += size;
         }
 
-        // search and replace double 0x07 in data section
-        const data = payload.slice(3, payload.length - 1);
-        const cleanData = bufferReplace(data, sequences.doubleSeven, sequences.singleSeven);
-        if (telegramLength[0] !== cleanData.length) {
-            return invalid('Invalid frame length');
+        const receivedChecksum = buffer[position];
+        position += 1;
+        const hasZero = buffer[position] === 0;
+        if (hasZero) position += 1;
+        if (position >= buffer.length) return INCOMPLETE;
+        if (buffer[position] !== ESCAPE) return { error: true, position: position - 1 };
+
+        let { code, size } = readEscape(buffer, position);
+        if (receivedChecksum === ESCAPE && code === ESCAPE) {
+            // accept a doubled checksum, too
+            position += 1;
+            ({ code, size } = readEscape(buffer, position));
+        }
+        if (code === undefined) return INCOMPLETE;
+        if (code !== sequences.end[1]) return { error: true, position };
+
+        // in this case the zero byte could also belong to the data
+        const isAmbiguous = hasZero && receivedChecksum === 0 && !removeZero([...data, 0]);
+        return { error: isAmbiguous, data, receivedChecksum, end: position + size, position };
+    }
+
+    // Read one frame from the beginning of the buffer. Returns the parsed frame and its size
+    // or INCOMPLETE, if more data is needed.
+    readFrame(buffer) {
+        // there is no command 0x00 0x00 and no response without data
+        let position = readEscape(buffer, 0).size;
+        if (buffer[position] === 0 && buffer[position + 1] === 0) position += 1;
+        const response = Buffer.from(buffer.subarray(position, position + 2));
+        position += 2;
+        if (buffer[position] === 0) position += 1;
+        const length = buffer[position];
+        position += 1;
+        if (position > buffer.length) return INCOMPLETE;
+        if (length === 0) return this.skipFrame(buffer, position, 'Frame length is null');
+
+        let body = this.readBody(buffer, position, length);
+        if (body.error) {
+            // try again with an additional byte
+            const longBody = this.readBody(buffer, position, length + 1);
+            if (longBody === INCOMPLETE) return INCOMPLETE;
+            const data = !longBody.error && removeZero(longBody.data);
+            if (!data) return this.skipFrame(buffer, body.position, 'Invalid frame length');
+            body = { ...longBody, data };
+        }
+        if (body === INCOMPLETE) return INCOMPLETE;
+
+        const size = body.end;
+        if (checksum([...response, length, ...body.data]) !== body.receivedChecksum) {
+            return { size, frame: invalid('Checksum is invalid') };
         }
 
-        // check sum
-        const checksum = payload.readUInt8(payload.length - 1);
-        const cleanPayload = Buffer.concat([response, telegramLength, cleanData]);
-        const valid = this.isChecksumValid(cleanPayload, checksum);
-        if (!valid) {
-            return invalid('Checksum is invalid');
-        }
-
-        // parse data
         try {
-            const parsedData = this.parseData(cleanData, response);
-            return {
-                type,
-                valid,
-                payload: parsedData
-            };
+            const frame = { type: 'RES', valid: true, payload: this.parseData(Buffer.from(body.data), response) };
+            // only for internal use, so keep it out of the visible properties
+            Object.defineProperty(frame, 'responseCode', { value: response });
+            return { size, frame };
         } catch (e) {
-            return invalid(`Error while parsing: ${e.message}]`);
+            return { size, frame: invalid(`Error while parsing: ${e.message}`) };
         }
+    }
+
+    // Skip a broken frame: up to its end sequence or up to the start of the next message
+    skipFrame(buffer, start, error) {
+        for (let position = start; position < buffer.length; position++) {
+            if (buffer[position] !== ESCAPE) continue;
+            const { code, size } = readEscape(buffer, position);
+            if (code === sequences.end[1]) return { size: position + size, frame: invalid(error) };
+            if (code === sequences.start[1] || code === sequences.ack[1]) return { size: position, frame: invalid(error) };
+        }
+        return INCOMPLETE;
     }
 
     _transform(chunk, encoding, callback) {
         let buffer = Buffer.concat([this.buffer, chunk]);
 
-        while (buffer.length >= 2) {
-            const head = buffer.slice(0, 2);
-            if (head.equals(sequences.ack)) {
-                // found ack -> push, if necessary
-                if (this.config.passAcks) {
-                    this.push({
-                        type: 'ACK',
-                        valid: true
-                    });
-                }
-                buffer = buffer.slice(2);
-            } else if (head.equals(sequences.start)) {
-                // found start of a response -> search for end
-                const indexEndSeq = buffer.indexOf(sequences.end, 2);
-                if (indexEndSeq !== -1) {
-                    // found end -> push parsed payload
-                    const payload = buffer.slice(2, indexEndSeq);
-                    const parsedPayload = this.parsePayload(payload);
-                    this.push(parsedPayload);
-                    buffer = buffer.slice(indexEndSeq + 2);
+        while (buffer.length > 0) {
+            // remove unknown bytes until something starts
+            if (buffer[0] !== ESCAPE) {
+                buffer = buffer.subarray(1);
+                continue;
+            }
+            const { code, size } = readEscape(buffer, 0);
+            if (code === undefined) break;
+
+            if (code === sequences.ack[1]) {
+                if (this.passAcks) this.push({ type: 'ACK', valid: true });
+                buffer = buffer.subarray(size);
+            } else if (code === sequences.start[1]) {
+                const result = this.readFrame(buffer);
+                if (result !== INCOMPLETE) {
+                    this.push(result.frame);
+                    buffer = buffer.subarray(result.size);
+                } else if (buffer.length > MAX_FRAME_LENGTH) {
+                    // this will never become a valid frame -> look for the next one
+                    buffer = buffer.subarray(size);
                 } else {
-                    // found start without end -> wait for more data
+                    // wait for more data
                     break;
                 }
             } else {
-                // remove first unknown byte and check again
-                buffer = buffer.slice(1);
+                buffer = buffer.subarray(1);
             }
         }
         this.buffer = buffer;
-        callback();
-    }
-
-    _flush(callback) {
-        this.buffer = Buffer.alloc(0);
         callback();
     }
 }

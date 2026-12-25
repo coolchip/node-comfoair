@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('assert');
+const { describe, it } = require('node:test');
 const ProtocolParser = require('../ProtocolParser');
 
 // Builds the data part of a 0x00 0xDE ("operating hours") response.

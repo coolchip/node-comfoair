@@ -1,137 +1,113 @@
 'use strict';
 
+const { buildFrame } = require('./protocol');
+
 const reader = {
-    int8(data) {
-        return data.readInt8(0);
-    },
-    int16(data) {
-        return data.readInt16BE(0);
+    uint8(data) {
+        return data.readUInt8(0);
     },
     uint16(data) {
         return data.readUInt16BE(0);
     },
-    int24(data) {
-        // prepend empty byte to get a 32 bit value
-        data = Buffer.concat([Buffer.from([0]), data]);
-        return data.readInt32BE(0);
+    uint24(data) {
+        return data.readUIntBE(0, 3);
     },
     bool(data) {
-        return Boolean(data.readInt8(0));
+        return data.readUInt8(0) !== 0;
     },
     text(data) {
         return data.toString('ascii');
     },
     temperature(data) {
-        return data.readInt8(0) / 2 - 20;
+        return data.readUInt8(0) / 2 - 20;
     },
     rotation(data) {
-        return Math.round(1875000 / data.readInt16BE(0));
+        const value = data.readUInt16BE(0);
+        // fan stands still
+        if (value === 0) return 0;
+        return Math.round(1875000 / value);
     },
     sensorsConnected(data) {
-        const Bit2Bool = function (field, bit) {
-            return Boolean(field & bit);
-        };
-        const field = data.readInt8(0);
+        const field = data.readUInt8(0);
         return {
-            'outside air': Bit2Bool(field, 0x01),
-            'supply air': Bit2Bool(field, 0x02),
-            'outgoning air': Bit2Bool(field, 0x04),
-            'exhaust air': Bit2Bool(field, 0x08),
-            'ground heat exchanger': Bit2Bool(field, 0x10),
-            'preheater': Bit2Bool(field, 0x20),
-            'cooker hood': Bit2Bool(field, 0x40)
+            'outside air': Boolean(field & 0x01),
+            'supply air': Boolean(field & 0x02),
+            'outgoning air': Boolean(field & 0x04),
+            'exhaust air': Boolean(field & 0x08),
+            'ground heat exchanger': Boolean(field & 0x10),
+            'preheater': Boolean(field & 0x20),
+            'cooker hood': Boolean(field & 0x40)
         };
     },
     bypass(data) {
-        const bypassValue = data.readInt8(0);
-        if (bypassValue === 0xFF) return undefined;
-        return bypassValue;
+        const value = data.readUInt8(0);
+        return value === 0xFF ? undefined : value;
     },
     preheat(data) {
-        const preheatValue = data.readInt8(0);
-        if (preheatValue === 0) return 'Closed';
-        if (preheatValue === 1) return 'Open';
-        if (preheatValue === 2) return 'Unknown';
-        return preheatValue;
+        const value = data.readUInt8(0);
+        return ['Closed', 'Open', 'Unknown'][value] ?? value;
     },
     summerMode(data) {
-        const mode = data.readInt16BE(0);
-        if (mode === 0) return 'No (winter)';
-        if (mode === 1) return 'summer';
-        return mode;
+        const mode = data.readUInt16BE(0);
+        return ['No (winter)', 'summer'][mode] ?? mode;
     },
     // The fault bytes of the 0x00 0xDA response are bitmasks (see protocol description):
     //   error A:      0x01 = A1 ... 0x80 = A8
     //   error A high: 0x01 = A9 ... 0x40 = A15, 0x80 = A0
     //   error E:      0x01 = E1 ... 0x80 = E8
     //   error EA:     0x01 = EA1 ... 0x80 = EA8
-    // 0x00 means "no error". The bytes are returned unsigned and undecoded.
+    // For compatibility error A is returned as text, with 'A0' for "no error". If there is more than
+    // one error, it is the one with the highest number. The other bytes are returned undecoded.
     errorA(data) {
-        return data.readUInt8(0);
-    },
-    errorE(data) {
-        return data.readUInt8(0);
-    },
-    errorEA(data) {
-        return data.readUInt8(0);
-    },
-    errorAhigh(data) {
-        return data.readUInt8(0);
-    },
-    filterState(data) {
-        return Boolean(data.readInt8(0));
+        return `A${32 - Math.clz32(data.readUInt8(0))}`;
     }
 };
 
+const toNumber = (value, name) => {
+    const isNumeric = typeof value === 'number' || (typeof value === 'string' && value.trim() !== '');
+    const number = isNumeric ? Number(value) : NaN;
+    if (!Number.isFinite(number)) throw new Error(`invalid value for ${name}: ${value}`);
+    return number;
+};
+
+const MIN_COMFORT_TEMPERATURE = 10;
+const MAX_COMFORT_TEMPERATURE = 30;
+
+const levels = {
+    auto: 0x00,
+    away: 0x01,
+    0: 0x01,
+    low: 0x02,
+    1: 0x02,
+    middle: 0x03,
+    2: 0x03,
+    high: 0x04,
+    3: 0x04
+};
+
+// a writer converts a parameter to a byte or throws an error, if it is invalid
 const writer = {
-    levelValue(value) {
-        if (value < 0) value = 0;
-        if (value > 100) value = 100;
-        return [value];
+    levelValue(value, name) {
+        return Math.trunc(Math.min(Math.max(toNumber(value, name), 0), 100));
     },
-    temperature(temperature) {
-        const normTemperature = (temperature + 20) * 2;
-        return [normTemperature];
+    temperature(value, name) {
+        const temperature = toNumber(value, name);
+        // Up to version 1.x temperatures given as text were set 20 degrees too low. Some flows may
+        // compensate this by sending '39.00' for 19 degrees, this must not heat up the house.
+        if (temperature < MIN_COMFORT_TEMPERATURE || temperature > MAX_COMFORT_TEMPERATURE) {
+            throw new Error(`${name} has to be between ${MIN_COMFORT_TEMPERATURE} and ${MAX_COMFORT_TEMPERATURE} °C: ${value}`);
+        }
+        return Math.trunc((temperature + 20) * 2);
     },
-    bool(value) {
-        return [value ? 0x01 : 0x00];
+    bool(value, name) {
+        if ([undefined, null, false, 0, '', '0', 'false'].includes(value)) return 0x00;
+        if ([true, 1, '1', 'true'].includes(value)) return 0x01;
+        throw new Error(`invalid value for ${name}: ${value}`);
     },
     levelEnum(level) {
         if (level == null) throw new Error('level not set');
-        const levels = [{
-            key: 'auto',
-            value: 0x00
-        }, {
-            key: 'away',
-            value: 0x01
-        }, {
-            key: '0',
-            value: 0x01
-        }, {
-            key: 'low',
-            value: 0x02
-        }, {
-            key: '1',
-            value: 0x02
-        }, {
-            key: 'middle',
-            value: 0x03
-        }, {
-            key: '2',
-            value: 0x03
-        }, {
-            key: 'high',
-            value: 0x04
-        }, {
-            key: '3',
-            value: 0x04
-        }];
-        level = level.toString();
-        const match = levels.find(item => item.key === level);
-        if (match) {
-            return [match.value];
-        }
-        throw new Error(`unknown level: ${level}`);
+        if (!Object.hasOwn(levels, level)) throw new Error(`unknown level: ${level}`);
+        return levels[level];
     }
 };
 
@@ -147,17 +123,17 @@ const commands = [
         response: [0x00, 0x68],
         description: [{
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'major',
             label: 'Version Major'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'minor',
             label: 'Version Minor'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'beta',
             label: 'Beta'
         }, {
@@ -175,17 +151,17 @@ const commands = [
         response: [0x00, 0x6A],
         description: [{
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'major',
             label: 'Version Major'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'minor',
             label: 'Version Minor'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'beta',
             label: 'Beta'
         }, {
@@ -214,13 +190,13 @@ const commands = [
             label: 'Preheat'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'bypassMotorCurrent',
             label: 'Bypass Motor Current',
             unit: 'A'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'preheatMotorCurrent',
             label: 'Preheat Motor Current',
             unit: 'A'
@@ -234,13 +210,13 @@ const commands = [
         response: [0x00, 0x0C],
         description: [{
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'supplyAir',
             label: 'Supply air',
             unit: '%'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'outgoingAir',
             label: 'Outgoing air',
             unit: '%'
@@ -267,22 +243,22 @@ const commands = [
         response: [0x00, 0xE0],
         description: [{
             length: 2,
-            reader: reader.int16,
+            reader: reader.uint16,
             name: 'ignore',
             label: 'ignore'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'bypassCoefficient',
             label: 'Bypass coefficient'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'bypassLevel',
             label: 'Bypass level'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'bypassAdjustment',
             label: 'Bypass adjustment'
         }, {
@@ -300,19 +276,19 @@ const commands = [
         response: [0x00, 0xDE],
         description: [{
             length: 3,
-            reader: reader.int24,
+            reader: reader.uint24,
             name: 'away',
             label: 'away',
             unit: 'h'
         }, {
             length: 3,
-            reader: reader.int24,
+            reader: reader.uint24,
             name: 'low',
             label: 'low',
             unit: 'h'
         }, {
             length: 3,
-            reader: reader.int24,
+            reader: reader.uint24,
             name: 'middle',
             label: 'middle',
             unit: 'h'
@@ -342,7 +318,7 @@ const commands = [
             unit: 'h'
         }, {
             length: 3,
-            reader: reader.int24,
+            reader: reader.uint24,
             name: 'high',
             label: 'high',
             unit: 'h'
@@ -356,57 +332,57 @@ const commands = [
         response: [0x00, 0xCE],
         description: [{
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'exhaustAway',
             label: 'Exhaust fan level away',
             unit: '%'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'exhaustLow',
             label: 'Exhaust fan level low',
             unit: '%'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'exhaustMiddle',
             label: 'Exhaust fan level middle',
             unit: '%'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'supplyAway',
             label: 'Supply fan level away',
             unit: '%'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'supplyLow',
             label: 'Supply fan level low',
             unit: '%'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'supplyMiddle',
             label: 'Supply fan level middle',
             unit: '%'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'exhaustCurrent',
             label: 'Current exhaust fan level',
             unit: '%'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'supplyCurrent',
-            label: 'Current supply fan level'
+            label: 'Current supply fan level',
+            unit: '%'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'currentLevel',
-            label: 'Current ventilation level',
-            unit: '%'
+            label: 'Current ventilation level'
         }, {
             length: 1,
             reader: reader.bool,
@@ -414,15 +390,15 @@ const commands = [
             label: 'Supply fan is running'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'exhaustHigh',
             label: 'Exhaust fan level high',
             unit: '%'
         }, {
             length: 1,
-            reader: reader.int8,
+            reader: reader.uint8,
             name: 'supplyHigh',
-            label: 'Exhaust fan level high',
+            label: 'Supply fan level high',
             unit: '%'
         }]
     },
@@ -532,7 +508,7 @@ const commands = [
             label: 'current error A'
         }, {
             length: 1,
-            reader: reader.errorE,
+            reader: reader.uint8,
             name: 'currentErrorE',
             label: 'current error E'
         }, {
@@ -542,7 +518,7 @@ const commands = [
             label: 'last error A'
         }, {
             length: 1,
-            reader: reader.errorE,
+            reader: reader.uint8,
             name: 'lastErrorE',
             label: 'last error E'
         }, {
@@ -552,7 +528,7 @@ const commands = [
             label: 'penultimate error A'
         }, {
             length: 1,
-            reader: reader.errorE,
+            reader: reader.uint8,
             name: 'penultimateErrorE',
             label: 'penultimate error E'
         }, {
@@ -562,52 +538,52 @@ const commands = [
             label: 'antepenultimate error A'
         }, {
             length: 1,
-            reader: reader.errorE,
+            reader: reader.uint8,
             name: 'antepenultimateErrorE',
             label: 'antepenultimate error E'
         }, {
             length: 1,
-            reader: reader.filterState,
+            reader: reader.bool,
             name: 'replaceFilter',
             label: 'replace filter'
         }, {
             length: 1,
-            reader: reader.errorEA,
+            reader: reader.uint8,
             name: 'currentErrorEA',
             label: 'current error EA'
         }, {
             length: 1,
-            reader: reader.errorEA,
+            reader: reader.uint8,
             name: 'lastErrorEA',
             label: 'last error EA'
         }, {
             length: 1,
-            reader: reader.errorEA,
+            reader: reader.uint8,
             name: 'penultimateErrorEA',
             label: 'penultimate error EA'
         }, {
             length: 1,
-            reader: reader.errorEA,
+            reader: reader.uint8,
             name: 'antepenultimateErrorEA',
             label: 'antepenultimate error EA'
         }, {
             length: 1,
-            reader: reader.errorAhigh,
+            reader: reader.uint8,
             name: 'currentErrorAHigh',
             label: 'current error A high'
         }, {
             length: 1,
-            reader: reader.errorAhigh,
+            reader: reader.uint8,
             name: 'lastErrorAHigh',
             label: 'last error A high'
         }, {
             length: 1,
-            reader: reader.errorAhigh,
+            reader: reader.uint8,
             name: 'penultimateErrorAHigh',
             label: 'penultimate error A high'
         }, {
             length: 1,
-            reader: reader.errorAhigh,
+            reader: reader.uint8,
             name: 'antepenultimateErrorAHigh',
             label: 'antepenultimate error A high'
         }]
@@ -705,19 +681,24 @@ const commands = [
     }
 ];
 
+const isSameCode = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+const byName = (name) => commands.find((command) => command.name === name);
+
 module.exports = {
-    byRespose(response) {
-        return commands.find((element) => {
-            if (!element.response) return false;
-            return element.response[0] === response[0] && element.response[1] === response[1];
-        });
-    },
-    byName(name) {
-        return commands.find((element) => {
-            return element.name === name;
-        });
+    isSameCode,
+    byName,
+    byResponse(response) {
+        return commands.find((command) => command.response && isSameCode(command.response, response));
     },
     list() {
         return commands;
     },
+    // Build the frame for a command. Throws an error if the command is unknown or the parameters are invalid.
+    encode(name, params) {
+        const command = byName(name);
+        if (!command) throw new Error(`Command "${name}" unknown.`);
+        const data = command.arg.map((arg) => arg.writer((params ?? {})[arg.name], arg.name));
+        return buildFrame(command.command, data);
+    }
 };
